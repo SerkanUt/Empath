@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { colorFor, emotionLabel } from '../emotions.js'
 import VideoFrame from './VideoFrame.jsx'
+import TheaterChrome from './TheaterChrome.jsx'
 import { collectViewerLabels, nextViewerLabel } from '../viewerLabels.js'
 
 const SAMPLE_INTERVAL_MS = 500
@@ -24,6 +25,7 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
   const [sampleCount, setSampleCount] = useState(0)
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [watching, setWatching] = useState(false)
   const [consented, setConsented] = useState(false)
 
   const useCalibration = selectedCalibrationId !== NO_CALIBRATION
@@ -137,6 +139,7 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
       return
     }
     setRunning(true)
+    setWatching(true)
     pauseEventsRef.current.push({ timestamp: videoRef.current.currentTime, action: 'resume' })
     if (!intervalRef.current) {
       intervalRef.current = setInterval(sampleTick, SAMPLE_INTERVAL_MS)
@@ -156,7 +159,18 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
     pauseEventsRef.current.push({ timestamp: videoRef.current?.currentTime || 0, action: 'seek' })
   }
 
+  function startWatching() {
+    if (!webcamReady) {
+      setError('Start the webcam before watching.')
+      return
+    }
+    setError(null)
+    setWatching(true)
+    videoRef.current?.play()?.catch(() => {})
+  }
+
   async function handleEnded() {
+    setWatching(false)
     handlePause()
     await handleSave()
   }
@@ -198,17 +212,20 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
       <VideoFrame
         ref={videoRef}
         src={scene.video_url}
+        theater={watching}
         onPlay={handlePlay}
         onPause={handlePause}
         onSeeking={handleSeeking}
         onEnded={handleEnded}
       />
 
+      <TheaterChrome active={watching} recording={running} onExit={() => setWatching(false)} />
+
       <section className="split-main">
         <h1>Let a viewer watch</h1>
         <p className="lede">
-          Start the webcam, then play the video straight through. We read their face{` every ${SAMPLE_INTERVAL_MS / 1000}s`} while it plays.
-          Frames stay on this computer.
+          Start the webcam, check the face is in frame, then press Start watching. The screen goes quiet around the
+          video and we read their face{` every ${SAMPLE_INTERVAL_MS / 1000}s`} while it plays. Frames stay on this computer.
         </p>
 
         {error && <div className="error-box">{error}</div>}
@@ -304,7 +321,14 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
         </div>
 
         <div className="action-row">
-          <button className="primary" onClick={handleSave} disabled={saving}>
+          <button
+            className="primary"
+            onClick={webcamReady ? startWatching : startWebcam}
+            disabled={!webcamReady && !consented}
+          >
+            {webcamReady ? 'Start watching' : 'Start webcam'}
+          </button>
+          <button className="secondary" onClick={handleSave} disabled={saving}>
             {saving ? 'Saving…' : `Save ${viewerLabel}'s watch`}
           </button>
         </div>

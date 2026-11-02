@@ -465,6 +465,118 @@ video {
 
 /* Watch step: webcam stays small and quiet */
 
+.video-frame.is-theater,
+.split-layout > .video-frame.is-theater {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  animation: theater-in 0.6s var(--ease-out) both;
+}
+
+.video-frame.is-theater video {
+  width: min(96vw, calc(90vh * var(--video-ratio, 1.7778)));
+  height: auto;
+  max-width: none;
+  max-height: none;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+
+.video-frame.is-theater figcaption { display: none; }
+
+.theater-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(10, 10, 14, 0.95);
+  -webkit-backdrop-filter: grayscale(1) blur(8px);
+  backdrop-filter: grayscale(1) blur(8px);
+  animation: scrim-in 0.6s var(--ease-out) both;
+}
+
+.theater-bar {
+  position: fixed;
+  top: 10px;
+  right: 20px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  opacity: 0.55;
+  transition: opacity 0.3s var(--ease-out);
+}
+
+.theater-bar:hover,
+.theater-bar:focus-within { opacity: 1; }
+
+.theater-rec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.theater-rec .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: pulse 1.4s infinite;
+}
+
+.theater-exit {
+  background: transparent;
+  border: 2px solid var(--border-strong);
+  color: var(--text);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theater-exit:hover { border-color: var(--text); }
+
+.theater-host iframe {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: 0;
+  border-radius: 24px;
+  background: #000;
+}
+
+.theater-host.is-theater {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  animation: theater-in 0.6s var(--ease-out) both;
+}
+
+.theater-host.is-theater iframe {
+  width: min(96vw, calc(90vh * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes theater-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .webcam-preview {
   position: relative;
   width: 220px;

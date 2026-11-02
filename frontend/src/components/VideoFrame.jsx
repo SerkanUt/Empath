@@ -1,7 +1,7 @@
 import React, { forwardRef, useState } from 'react'
 
 // A player frame that takes the shape of the video it holds (vertical, square or wide).
-const VideoFrame = forwardRef(function VideoFrame({ src, title, caption, onLoadedMetadata, children, ...videoProps }, ref) {
+const VideoFrame = forwardRef(function VideoFrame({ src, title, caption, theater = false, onLoadedMetadata, children, ...videoProps }, ref) {
   const [shape, setShape] = useState('wide')
   const [ratio, setRatio] = useState(null)
 
@@ -15,7 +15,7 @@ const VideoFrame = forwardRef(function VideoFrame({ src, title, caption, onLoade
   }
 
   return (
-    <figure className={`video-frame is-${shape}`} style={ratio ? { '--video-ratio': ratio } : undefined}>
+    <figure className={`video-frame is-${shape} ${theater ? 'is-theater' : ''}`} style={ratio ? { '--video-ratio': ratio } : undefined}>
       <video ref={ref} src={src} controls playsInline onLoadedMetadata={handleMetadata} {...videoProps} />
       {(title || caption) && (
         <figcaption>

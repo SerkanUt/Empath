@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { EMOTIONS, colorFor } from '../emotions.js'
 import EmotionMark from './EmotionMark.jsx'
+import TheaterChrome from './TheaterChrome.jsx'
 import {
   CALIBRATION_CLIPS,
   DUAL_CALIBRATION,
@@ -41,6 +42,7 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
   const [peakProbs, setPeakProbs] = useState({})
   const [error, setError] = useState(null)
   const [finished, setFinished] = useState(false)
+  const [watching, setWatching] = useState(false)
 
   const mode = CALIBRATION_MODES.find((m) => m.id === modeId) || CALIBRATION_MODES[0]
   const { emotions, clip, dual } = mode
@@ -141,6 +143,7 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
     }
     playingRef.current = true
     setSampling(true)
+    setWatching(true)
     setFinished(false)
     if (!intervalRef.current) {
       intervalRef.current = setInterval(sampleTick, SAMPLE_INTERVAL_MS)
@@ -157,6 +160,7 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
   }
 
   function handleEnded() {
+    setWatching(false)
     stopSampling()
     setPeakProbs(peaksFromSamples(samplesRef.current, emotions))
     setFinished(true)
@@ -249,8 +253,10 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
         {clip.note ? ` — ${clip.note}` : ''}
       </p>
 
+      <TheaterChrome active={watching} recording={sampling} onExit={() => setWatching(false)} />
+
       <div className="video-row">
-        <div>
+        <div className={`theater-host ${watching ? 'is-theater' : ''}`}>
           <YouTubePlayer
             key={`${modeId}-${clip.youtubeId}`}
             videoId={clip.youtubeId}
