@@ -37,7 +37,6 @@ export default function TestMode({ scene, calibrationSessions, testSessions, onS
 
   useEffect(() => {
     return () => stopWebcam()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

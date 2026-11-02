@@ -9,7 +9,7 @@ import math
 import re
 from typing import Optional
 
-from emotion_detector import compute_focus_intensity_from_intensities
+from emotion_detector import compute_focus_intensity_from_intensities, safe_float
 
 AU_INTENSITY_SUFFIX = "_r"
 AU_PRESENCE_SUFFIX = "_c"
@@ -20,28 +20,19 @@ DEFAULT_SMOOTH_WINDOW = 5
 PRESENCE_GATE_THRESHOLD = 0.5  # on 0–5 scale; used when gating intensity by _c
 
 
-def _safe_float(value, default=0.0) -> float:
-    try:
-        if value is None or (isinstance(value, float) and math.isnan(value)):
-            return default
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def read_intensities_from_sample(sample: dict, au_codes: list) -> dict:
     """Read per-AU intensities from a stored sample (structured or legacy flat action_units)."""
     intensities = {}
     structured = sample.get("au_intensities")
     if isinstance(structured, dict):
         for au in au_codes:
-            intensities[au] = _safe_float(structured.get(au))
+            intensities[au] = safe_float(structured.get(au))
         return intensities
 
     legacy = sample.get("action_units") or {}
     for au in au_codes:
         if au in legacy:
-            intensities[au] = _safe_float(legacy.get(au))
+            intensities[au] = safe_float(legacy.get(au))
         else:
             intensities[au] = 0.0
     return intensities
@@ -53,14 +44,14 @@ def read_presence_from_sample(sample: dict, au_codes: list) -> dict:
     structured = sample.get("au_presence")
     if isinstance(structured, dict):
         for au in au_codes:
-            presence[au] = _safe_float(structured.get(au))
+            presence[au] = safe_float(structured.get(au))
         return presence
 
     legacy = sample.get("action_units") or {}
     for au in au_codes:
         c_key = f"{au}{AU_PRESENCE_SUFFIX}"
         if c_key in legacy:
-            presence[au] = _safe_float(legacy.get(c_key))
+            presence[au] = safe_float(legacy.get(c_key))
     return presence
 
 
@@ -143,7 +134,7 @@ def smooth_values(values: list, method: Optional[str] = None, window: int = DEFA
 
 def _focus_from_intensities(intensities: dict, sample: dict) -> float:
     if sample.get("focus_intensity") is not None:
-        return _safe_float(sample.get("focus_intensity"))
+        return safe_float(sample.get("focus_intensity"))
     return compute_focus_intensity_from_intensities(intensities)
 
 
@@ -237,11 +228,11 @@ def build_au_timeseries(
         for au in au_codes:
             series = [row["intensities"].get(au, 0.0) for row in raw_rows]
             smoothed = smooth_values(series, method=smooth, window=smooth_window)
-            for row, val in zip(raw_rows, smoothed):
+            for row, val in zip(raw_rows, smoothed, strict=True):
                 row["intensities"][au] = val
         focus_series = [row["focus_raw"] for row in raw_rows]
         smoothed_focus = smooth_values(focus_series, method=smooth, window=smooth_window)
-        for row, val in zip(raw_rows, smoothed_focus):
+        for row, val in zip(raw_rows, smoothed_focus, strict=True):
             row["focus_raw"] = val
 
     rows = []

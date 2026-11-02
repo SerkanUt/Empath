@@ -19,12 +19,8 @@ normalization (z-score or min-max) is applied in au_timeseries before DTW.
 import math
 
 import au_timeseries
+from emotion_detector import EMOTIONS  # single source of truth; includes derived 'focus' and 'distracted'
 
-EMOTIONS = [
-    "angry", "disgust", "fear", "happy", "sad", "surprise", "neutral",
-    "focus",  # derived from AUs — heuristic, lower confidence than native 7
-    "distracted",
-]
 STEP = 0.5  # seconds; resampling resolution for curve comparison
 MAX_HOLD_SECONDS = 3.0  # how long the last sample may stand in for missing data
 SAMPLE_INTERVAL = 0.5  # seconds between webcam reads while recording (frontend SAMPLE_INTERVAL_MS)
@@ -316,6 +312,19 @@ def dtw_accuracy(normalized_dist: float, baseline_dist: float = None) -> float:
     return max(0.0, 100.0 * (1 - min(normalized_dist / scale, 1.0)))
 
 
+def _dominant_label(label_counts: dict, window_samples: list):
+    """Most frequent label; ties go to the higher mean probability, then EMOTIONS order."""
+    if not label_counts:
+        return None
+
+    def rank(e):
+        mean_prob = sum(_emotion_prob(s, e) for s in window_samples) / len(window_samples)
+        order = EMOTIONS.index(e) if e in EMOTIONS else len(EMOTIONS)
+        return (label_counts[e], mean_prob, -order)
+
+    return max(label_counts, key=rank)
+
+
 def windowed_segment_scores(tags: list, samples: list, lag_tolerance: float = 2.0, calibration: dict = None) -> list:
     """
     For each control-tagged segment, check whether the test viewer's
@@ -341,13 +350,7 @@ def windowed_segment_scores(tags: list, samples: list, lag_tolerance: float = 2.
                 e = "distracted"
             observed_counts[e] = observed_counts.get(e, 0) + 1
 
-        observed_dominant = None
-        if observed_counts:
-            def _rank(e):
-                mean_prob = sum(_emotion_prob(s, e) for s in window_samples) / len(window_samples)
-                # most frequent label, then higher mean probability, then fixed order
-                return (observed_counts[e], mean_prob, -EMOTIONS.index(e) if e in EMOTIONS else -len(EMOTIONS))
-            observed_dominant = max(observed_counts, key=_rank)
+        observed_dominant = _dominant_label(observed_counts, window_samples)
         match = observed_dominant == tag["emotion"]
         match_share = (
             round(observed_counts.get(tag["emotion"], 0) / len(window_samples), 2)

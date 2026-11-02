@@ -28,7 +28,6 @@ export default function LiveDetector() {
       stopSampling()
       stopWebcam()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function startWebcam() {

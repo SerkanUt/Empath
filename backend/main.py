@@ -1,5 +1,5 @@
-import shutil
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
 
@@ -16,8 +16,19 @@ MEDIA_DIR = Path(__file__).parent / "media"
 MEDIA_DIR.mkdir(exist_ok=True)
 
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm", ".ogg", ".mov", ".m4v"}
+MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # 1 GiB
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
-app = FastAPI(title="Emotion Film Tester API")
+@asynccontextmanager
+async def lifespan(_app):
+    _check_detector_dependencies()
+    from emotion_detector import _get_detector
+
+    _get_detector()  # load weights now so the first webcam frames don't stall
+    yield
+
+
+app = FastAPI(title="Emotion Film Tester API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -42,14 +53,6 @@ def _check_detector_dependencies():
             "`python -m pip install -r requirements.txt`, and start with "
             "`python -m uvicorn main:app --reload --port 8000` (or `./run.sh`)."
         ) from e
-
-
-@app.on_event("startup")
-def verify_dependencies():
-    _check_detector_dependencies()
-    from emotion_detector import _get_detector
-
-    _get_detector()  # load weights now so the first webcam frames don't stall
 
 
 def get_video_duration(path: Path) -> Optional[float]:
@@ -155,9 +158,19 @@ async def upload_scene_video(file: UploadFile = File(...)):
     safe_name = f"{uuid.uuid4().hex}{ext}"
     dest = MEDIA_DIR / safe_name
 
+    written = 0
     try:
         with dest.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+                written += len(chunk)
+                if written > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        413, f"Video is too large (limit {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)."
+                    )
+                buffer.write(chunk)
+    except BaseException:
+        dest.unlink(missing_ok=True)  # never leave a partial upload behind
+        raise
     finally:
         await file.close()
 
@@ -214,7 +227,7 @@ def get_scene(scene_id: int):
 def create_control_session(scene_id: int, body: ControlSessionCreate):
     if not database.get_scene(scene_id):
         raise HTTPException(404, "Scene not found")
-    tags = [t.dict() for t in body.tags]
+    tags = [t.model_dump() for t in body.tags]
     session_id = database.create_control_session(scene_id, tags, body.created_by)
     return database.get_control_session(session_id)
 
@@ -238,7 +251,7 @@ def get_control_session(session_id: int):
 def create_calibration_session(scene_id: int, body: CalibrationSessionCreate):
     if not database.get_scene(scene_id):
         raise HTTPException(404, "Scene not found")
-    calibration = body.calibration.dict()
+    calibration = body.calibration.model_dump()
     session_id = database.create_calibration_session(scene_id, body.viewer_label, calibration)
     return database.get_calibration_session(session_id)
 
@@ -262,9 +275,9 @@ def get_calibration_session(session_id: int):
 def create_test_session(scene_id: int, body: TestSessionCreate):
     if not database.get_scene(scene_id):
         raise HTTPException(404, "Scene not found")
-    samples = [s.dict() for s in body.samples]
-    pause_events = [p.dict() for p in (body.pause_events or [])]
-    calibration = body.calibration.dict() if body.calibration else None
+    samples = [s.model_dump() for s in body.samples]
+    pause_events = [p.model_dump() for p in (body.pause_events or [])]
+    calibration = body.calibration.model_dump() if body.calibration else None
     session_id = database.create_test_session(
         scene_id, samples, pause_events, body.viewer_label, calibration
     )
@@ -291,9 +304,9 @@ def detect_emotion(body: DetectRequest):
     try:
         return detect_emotion_from_base64(body.image_base64)
     except ValueError as e:
-        raise HTTPException(400, f"Could not process frame: {e}")
+        raise HTTPException(400, f"Could not process frame: {e}") from e
     except Exception as e:
-        raise HTTPException(500, f"Emotion detection failed: {e}")
+        raise HTTPException(500, f"Emotion detection failed: {e}") from e
 
 
 # scoring
@@ -315,7 +328,7 @@ def score(body: ScoreRequest):
         test_session["samples"],
         duration,
         calibration=test_session.get("calibration"),
-        au_config=body.au_config.dict() if body.au_config else None,
+        au_config=body.au_config.model_dump() if body.au_config else None,
         pause_events=test_session.get("pause_events"),
     )
     result_id = database.save_score_result(body.test_session_id, body.control_session_id, result)

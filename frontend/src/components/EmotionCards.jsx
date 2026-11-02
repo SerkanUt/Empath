@@ -7,7 +7,7 @@ import { formatTime } from './Timeline.jsx'
 export function curveToRuns(curve, duration) {
   if (!curve || curve.length === 0) return []
   const runs = []
-  curve.forEach((step, i) => {
+  curve.forEach((step) => {
     const last = runs[runs.length - 1]
     if (last && last.emotion === step.dominant) return
     runs.push({ emotion: step.dominant, start: step.time })

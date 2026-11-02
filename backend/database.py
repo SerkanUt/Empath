@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 DB_PATH = Path(__file__).parent / "emotion_tester.db"
@@ -14,8 +15,26 @@ def get_conn():
     return conn
 
 
-def init_db():
+@contextmanager
+def connection():
+    """Commits on success, rolls back on error, always closes."""
     conn = get_conn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db():
+    with connection() as conn:
+        _init_schema(conn)
+
+
+def _init_schema(conn):
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS scenes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,71 +86,60 @@ def init_db():
     cols = {row[1] for row in conn.execute("PRAGMA table_info(test_sessions)").fetchall()}
     if "calibration_json" not in cols:
         conn.execute("ALTER TABLE test_sessions ADD COLUMN calibration_json TEXT")
-    conn.commit()
-    conn.close()
+    for table in ("control_sessions", "test_sessions", "calibration_sessions"):
+        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_scene ON {table}(scene_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_score_results_test ON score_results(test_session_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_score_results_control ON score_results(control_session_id)")
 
 
 def create_scene(title: str, video_url: str, duration: float) -> int:
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO scenes (title, video_url, duration, created_at) VALUES (?, ?, ?, ?)",
-        (title, video_url, duration, time.time()),
-    )
-    conn.commit()
-    scene_id = cur.lastrowid
-    conn.close()
-    return scene_id
+    with connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO scenes (title, video_url, duration, created_at) VALUES (?, ?, ?, ?)",
+            (title, video_url, duration, time.time()),
+        )
+        return cur.lastrowid
 
 
 def list_scenes() -> list:
-    conn = get_conn()
-    rows = conn.execute("SELECT * FROM scenes ORDER BY created_at DESC").fetchall()
-    conn.close()
+    with connection() as conn:
+        rows = conn.execute("SELECT * FROM scenes ORDER BY created_at DESC").fetchall()
     return [dict(r) for r in rows]
 
 
 def get_scene(scene_id: int):
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
-    conn.close()
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
     return dict(row) if row else None
 
 
-def create_control_session(scene_id: int, tags: list, created_by: str = None) -> int:
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO control_sessions (scene_id, created_by, tags_json, created_at) VALUES (?, ?, ?, ?)",
-        (scene_id, created_by, json.dumps(tags), time.time()),
-    )
-    conn.commit()
-    session_id = cur.lastrowid
-    conn.close()
-    return session_id
-
-
-def get_control_session(session_id: int):
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM control_sessions WHERE id = ?", (session_id,)).fetchone()
-    conn.close()
-    if not row:
-        return None
+def _parse_control_session_row(row) -> dict:
     d = dict(row)
     d["tags"] = json.loads(d.pop("tags_json"))
     return d
 
 
+def create_control_session(scene_id: int, tags: list, created_by: str = None) -> int:
+    with connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO control_sessions (scene_id, created_by, tags_json, created_at) VALUES (?, ?, ?, ?)",
+            (scene_id, created_by, json.dumps(tags), time.time()),
+        )
+        return cur.lastrowid
+
+
+def get_control_session(session_id: int):
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM control_sessions WHERE id = ?", (session_id,)).fetchone()
+    return _parse_control_session_row(row) if row else None
+
+
 def list_control_sessions(scene_id: int) -> list:
-    conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM control_sessions WHERE scene_id = ? ORDER BY created_at DESC", (scene_id,)
-    ).fetchall()
-    conn.close()
-    out = []
-    for r in rows:
-        d = dict(r)
-        d["tags"] = json.loads(d.pop("tags_json"))
-        out.append(d)
-    return out
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM control_sessions WHERE scene_id = ? ORDER BY created_at DESC", (scene_id,)
+        ).fetchall()
+    return [_parse_control_session_row(r) for r in rows]
 
 
 def create_test_session(
@@ -141,23 +149,20 @@ def create_test_session(
     viewer_label: str = None,
     calibration: dict = None,
 ) -> int:
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO test_sessions (scene_id, viewer_label, samples_json, pause_events_json, "
-        "calibration_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            scene_id,
-            viewer_label,
-            json.dumps(samples),
-            json.dumps(pause_events or []),
-            json.dumps(calibration) if calibration else None,
-            time.time(),
-        ),
-    )
-    conn.commit()
-    session_id = cur.lastrowid
-    conn.close()
-    return session_id
+    with connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO test_sessions (scene_id, viewer_label, samples_json, pause_events_json, "
+            "calibration_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                scene_id,
+                viewer_label,
+                json.dumps(samples),
+                json.dumps(pause_events or []),
+                json.dumps(calibration) if calibration else None,
+                time.time(),
+            ),
+        )
+        return cur.lastrowid
 
 
 def _parse_test_session_row(row) -> dict:
@@ -170,90 +175,70 @@ def _parse_test_session_row(row) -> dict:
 
 
 def get_test_session(session_id: int):
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM test_sessions WHERE id = ?", (session_id,)).fetchone()
-    conn.close()
-    if not row:
-        return None
-    return _parse_test_session_row(row)
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM test_sessions WHERE id = ?", (session_id,)).fetchone()
+    return _parse_test_session_row(row) if row else None
 
 
 def list_test_sessions(scene_id: int) -> list:
-    conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM test_sessions WHERE scene_id = ? ORDER BY created_at DESC", (scene_id,)
-    ).fetchall()
-    conn.close()
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM test_sessions WHERE scene_id = ? ORDER BY created_at DESC", (scene_id,)
+        ).fetchall()
     return [_parse_test_session_row(r) for r in rows]
 
 
-def list_calibration_sessions(scene_id: int) -> list:
-    conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM calibration_sessions WHERE scene_id = ? ORDER BY created_at DESC",
-        (scene_id,),
-    ).fetchall()
-    conn.close()
-    out = []
-    for r in rows:
-        d = dict(r)
-        d["calibration"] = json.loads(d.pop("calibration_json"))
-        out.append(d)
-    return out
-
-
-def create_calibration_session(scene_id: int, viewer_label: str, calibration: dict) -> int:
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO calibration_sessions (scene_id, viewer_label, calibration_json, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (scene_id, viewer_label, json.dumps(calibration), time.time()),
-    )
-    conn.commit()
-    session_id = cur.lastrowid
-    conn.close()
-    return session_id
-
-
-def get_calibration_session(session_id: int):
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM calibration_sessions WHERE id = ?", (session_id,)).fetchone()
-    conn.close()
-    if not row:
-        return None
+def _parse_calibration_session_row(row) -> dict:
     d = dict(row)
     d["calibration"] = json.loads(d.pop("calibration_json"))
     return d
 
 
+def list_calibration_sessions(scene_id: int) -> list:
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM calibration_sessions WHERE scene_id = ? ORDER BY created_at DESC",
+            (scene_id,),
+        ).fetchall()
+    return [_parse_calibration_session_row(r) for r in rows]
+
+
+def create_calibration_session(scene_id: int, viewer_label: str, calibration: dict) -> int:
+    with connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO calibration_sessions (scene_id, viewer_label, calibration_json, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (scene_id, viewer_label, json.dumps(calibration), time.time()),
+        )
+        return cur.lastrowid
+
+
+def get_calibration_session(session_id: int):
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM calibration_sessions WHERE id = ?", (session_id,)).fetchone()
+    return _parse_calibration_session_row(row) if row else None
+
+
 def save_score_result(test_session_id: int, control_session_id: int, result: dict) -> int:
-    conn = get_conn()
-    cur = conn.execute(
-        "INSERT INTO score_results (test_session_id, control_session_id, result_json, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        (test_session_id, control_session_id, json.dumps(result), time.time()),
-    )
-    conn.commit()
-    result_id = cur.lastrowid
-    conn.close()
-    return result_id
+    with connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO score_results (test_session_id, control_session_id, result_json, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (test_session_id, control_session_id, json.dumps(result), time.time()),
+        )
+        return cur.lastrowid
 
 
 def delete_test_session(session_id: int) -> bool:
-    conn = get_conn()
-    try:
+    with connection() as conn:
         conn.execute("DELETE FROM score_results WHERE test_session_id = ?", (session_id,))
         cur = conn.execute("DELETE FROM test_sessions WHERE id = ?", (session_id,))
-        conn.commit()
         return cur.rowcount > 0
-    finally:
-        conn.close()
 
 
 def delete_scene(scene_id: int) -> bool:
     """Deletes a scene and every session that references it."""
-    conn = get_conn()
-    try:
+    with connection() as conn:
         conn.execute(
             "DELETE FROM score_results WHERE test_session_id IN "
             "(SELECT id FROM test_sessions WHERE scene_id = ?) "
@@ -263,7 +248,4 @@ def delete_scene(scene_id: int) -> bool:
         for table in ("test_sessions", "control_sessions", "calibration_sessions"):
             conn.execute(f"DELETE FROM {table} WHERE scene_id = ?", (scene_id,))
         cur = conn.execute("DELETE FROM scenes WHERE id = ?", (scene_id,))
-        conn.commit()
         return cur.rowcount > 0
-    finally:
-        conn.close()

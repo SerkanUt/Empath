@@ -1,0 +1,7 @@
+# Conservative: real bugs and dead code, not style churn.
+line-length = 120
+extend-exclude = ["venv", "media"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = ["B008"]  # FastAPI's File(...) default arguments

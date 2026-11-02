@@ -53,7 +53,6 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
         streamRef.current = null
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -64,6 +63,8 @@ export default function PreTestCalibration({ viewerLabel, saving = false, error:
     setFinished(false)
     setError(null)
     stopSampling()
+    // Reset only when the mode changes; `emotions` is derived from the mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modeId])
 
   async function startWebcam() {

@@ -86,6 +86,7 @@ export default function ResultsDashboard({ scene, controlSessions, calibrationSe
               controlSessions={controlSessions}
               calibrationSessions={calibrationSessions}
               testSessions={testSessions}
+              onDeleteTest={deleteSession}
             />
           )}
         </section>
@@ -287,6 +288,7 @@ export default function ResultsDashboard({ scene, controlSessions, calibrationSe
                 controlSessions={controlSessions}
                 calibrationSessions={calibrationSessions}
                 testSessions={testSessions}
+                onDeleteTest={deleteSession}
               />
             </details>
           </>
@@ -296,7 +298,7 @@ export default function ResultsDashboard({ scene, controlSessions, calibrationSe
   )
 }
 
-function SessionSummary({ controlSessions, calibrationSessions, testSessions }) {
+function SessionSummary({ controlSessions, calibrationSessions, testSessions, onDeleteTest }) {
   return (
     <div className="session-summary" style={{ marginTop: 20 }}>
       <h3>Saved sessions</h3>
@@ -345,7 +347,7 @@ function SessionSummary({ controlSessions, calibrationSessions, testSessions }) 
                   #{t.id} · {t.viewer_label || 'Unlabeled'} · {t.samples.length} samples
                   {t.calibration ? ' · calibrated' : ' · uncalibrated'}
                   {' '}
-                  <button className="secondary" onClick={() => deleteSession(t.id)}>Delete</button>
+                  <button className="secondary" onClick={() => onDeleteTest(t.id)}>Delete</button>
                 </li>
               ))}
             </ul>

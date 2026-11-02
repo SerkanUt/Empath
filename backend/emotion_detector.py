@@ -162,7 +162,7 @@ def _resolve_dominant_emotion(probs: dict) -> str:
     return dominant
 
 
-def _safe_float(value, default=0.0) -> float:
+def safe_float(value, default=0.0) -> float:
     try:
         if value is None or (isinstance(value, float) and math.isnan(value)):
             return default
@@ -172,13 +172,13 @@ def _safe_float(value, default=0.0) -> float:
 
 
 def _is_looking_away(row) -> bool:
-    yaw = abs(_safe_float(row.get("Yaw")))
-    pitch = abs(_safe_float(row.get("Pitch")))
+    yaw = abs(safe_float(row.get("Yaw")))
+    pitch = abs(safe_float(row.get("Pitch")))
     if yaw > HEAD_YAW_THRESHOLD or pitch > HEAD_PITCH_THRESHOLD:
         return True
 
-    gaze_yaw = abs(_safe_float(row.get("gaze_yaw")))
-    gaze_pitch = abs(_safe_float(row.get("gaze_pitch")))
+    gaze_yaw = abs(safe_float(row.get("gaze_yaw")))
+    gaze_pitch = abs(safe_float(row.get("gaze_pitch")))
     if gaze_yaw > GAZE_YAW_THRESHOLD or gaze_pitch > GAZE_PITCH_THRESHOLD:
         return True
 
@@ -208,18 +208,18 @@ def _read_au_intensity(row, au_code: str, schema: dict) -> float:
     """
     col = schema["intensity_columns"].get(au_code)
     if col and _row_has(row, col):
-        raw = _safe_float(row.get(col))
+        raw = safe_float(row.get(col))
         if col.endswith(AU_INTENSITY_SUFFIX):
             return min(FOCUS_INTENSITY_SCALE, max(0.0, raw))
         return min(FOCUS_INTENSITY_SCALE, max(0.0, raw * FOCUS_INTENSITY_SCALE))
 
     r_col = f"{au_code}{AU_INTENSITY_SUFFIX}"
     if _row_has(row, r_col):
-        return min(FOCUS_INTENSITY_SCALE, max(0.0, _safe_float(row.get(r_col))))
+        return min(FOCUS_INTENSITY_SCALE, max(0.0, safe_float(row.get(r_col))))
     if _row_has(row, au_code):
         return min(
             FOCUS_INTENSITY_SCALE,
-            max(0.0, _safe_float(row.get(au_code)) * FOCUS_INTENSITY_SCALE),
+            max(0.0, safe_float(row.get(au_code)) * FOCUS_INTENSITY_SCALE),
         )
     return 0.0
 
@@ -232,7 +232,7 @@ def _au_frame_from_row(row, schema: dict) -> dict:
         intensities[au] = _read_au_intensity(row, au, schema)
         p_col = schema["presence_columns"].get(au) or f"{au}{AU_PRESENCE_SUFFIX}"
         if _row_has(row, p_col):
-            presence[au] = _safe_float(row.get(p_col))
+            presence[au] = safe_float(row.get(p_col))
     return {"intensities": intensities, "presence": presence}
 
 
@@ -242,7 +242,7 @@ def compute_focus_intensity_from_intensities(intensities: dict) -> float:
     if total_weight <= 0:
         return 0.0
     weighted = sum(
-        weight * _safe_float(intensities.get(au, 0.0))
+        weight * safe_float(intensities.get(au, 0.0))
         for au, weight in FOCUS_AU_WEIGHTS.items()
     )
     return min(FOCUS_INTENSITY_SCALE, max(0.0, weighted / total_weight))
@@ -267,7 +267,7 @@ def _action_units_from_frame(frame: dict) -> dict:
 def _probs_from_row(row, schema: dict) -> dict:
     probs = _empty_probs()
     for pyfeat_name, app_name in PYFEAT_EMOTION_MAP.items():
-        probs[app_name] = _safe_float(row.get(pyfeat_name))
+        probs[app_name] = safe_float(row.get(pyfeat_name))
     probs = _adjust_probs(probs)
     focus_intensity = _compute_focus_intensity(row, schema)
     probs["focus"] = focus_intensity / FOCUS_INTENSITY_SCALE

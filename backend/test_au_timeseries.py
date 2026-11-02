@@ -120,3 +120,12 @@ if __name__ == "__main__":
     test_combined_dtw_score_includes_au_curves()
     test_segment_intensity_scores()
     print("All tests passed.")
+
+
+def test_smoothing_keeps_series_length():
+    samples = [_sample(i * 0.5, {"AU06": float(i % 3)}, focus=1.0) for i in range(20)]
+    for method in ("sma", "savgol"):
+        result = au_timeseries.build_au_timeseries(
+            samples, 10.0, step=0.5, normalization="none", smooth=method, smooth_window=5
+        )
+        assert len(result["rows"]) == 20

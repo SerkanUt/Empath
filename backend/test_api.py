@@ -110,3 +110,24 @@ def test_detect_emotion_model_failure_is_500(client, monkeypatch):
 def test_cors_blocks_foreign_origin(client):
     r = client.get("/", headers={"Origin": "http://evil.com"})
     assert "access-control-allow-origin" not in r.headers
+
+
+def test_upload_rejects_unsupported_extension(client):
+    r = client.post("/scenes/upload", files={"file": ("x.exe", b"nope")})
+    assert r.status_code == 400
+
+
+def test_upload_too_large_is_rejected_and_cleaned_up(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10)
+    r = client.post("/scenes/upload", files={"file": ("big.mp4", b"x" * 100)})
+    assert r.status_code == 413
+    assert list(tmp_path.glob("*.mp4")) == []
+
+
+def test_upload_saves_file_and_reports_url(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "get_video_duration", lambda p: 12.5)
+    r = client.post("/scenes/upload", files={"file": ("ok.mp4", b"video-bytes")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["duration"] == 12.5
+    assert (tmp_path / body["video_url"].rsplit("/", 1)[1]).read_bytes() == b"video-bytes"
