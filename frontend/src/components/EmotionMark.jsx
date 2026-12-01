@@ -1,7 +1,6 @@
 import React from 'react'
 import { colorFor, shapeFor } from '../emotions.js'
 
-// The emotion's fixed shape in its fixed colour. Pass `ink` to draw it in the card ink instead.
 export default function EmotionMark({ emotion, size = 16, ink = false, className = '' }) {
   return (
     <svg

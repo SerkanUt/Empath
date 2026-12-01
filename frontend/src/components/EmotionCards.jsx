@@ -3,7 +3,6 @@ import { colorFor, emotionLabel } from '../emotions.js'
 import EmotionMark from './EmotionMark.jsx'
 import { formatTime } from './Timeline.jsx'
 
-// Collapse a per-step curve into runs of one emotion with a start and end time.
 export function curveToRuns(curve, duration) {
   if (!curve || curve.length === 0) return []
   const runs = []

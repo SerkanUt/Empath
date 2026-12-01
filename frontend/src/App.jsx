@@ -7,7 +7,6 @@ import TestMode from './components/TestMode.jsx'
 import ResultsDashboard from './components/ResultsDashboard.jsx'
 import LiveDetector from './components/LiveDetector.jsx'
 
-// Internal tab ids stay the same; the labels are what people read.
 const TABS = ['Scenes', 'Control', 'Calibration', 'Test', 'Results', 'Live']
 const TAB_LABELS = {
   Scenes: 'Video',

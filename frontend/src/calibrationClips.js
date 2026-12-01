@@ -54,9 +54,6 @@ export function intensityFromPeak(peak) {
   return Math.min(5, Math.max(1, intensity))
 }
 
-// Mean of the strongest few frames: robust to a single-frame detector spike,
-// but still catches a short genuine reaction (a percentile over a mostly quiet
-// clip would miss it).
 const PEAK_TOP_FRAMES = 3
 
 export function peaksFromSamples(samples, emotions) {

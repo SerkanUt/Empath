@@ -28,7 +28,6 @@ export const EMOTION_COLORS = {
   distracted: '#c9b27c',
 }
 
-// One fixed shape per emotion, drawn in a 24x24 box. Colour is never the only signal.
 export const EMOTION_SHAPES = {
   happy: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
   surprise: 'M12 2l2.9 6.6 7.1.7-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.3l7.1-.7z',
@@ -57,5 +56,4 @@ export function shapeFor(emotion) {
   return EMOTION_SHAPES[emotion] || EMOTION_SHAPES.neutral
 }
 
-// Dark ink that stays readable on every emotion colour.
 export const EMOTION_INK = '#14141c'

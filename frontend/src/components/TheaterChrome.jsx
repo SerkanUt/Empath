@@ -1,7 +1,5 @@
 import React, { useEffect } from 'react'
 
-// While someone is watching and reacting, the video is the only thing on screen.
-// This draws the greyed-out scrim behind it, a quiet recording cue, and a way out.
 export default function TheaterChrome({ active, recording = false, onExit }) {
   useEffect(() => {
     if (!active) return undefined

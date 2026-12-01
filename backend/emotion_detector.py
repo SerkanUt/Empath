@@ -24,9 +24,6 @@ FER_EMOTIONS = ["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral
 DERIVED_EMOTIONS = ["focus"]
 EMOTIONS = FER_EMOTIONS + DERIVED_EMOTIONS + ["distracted"]
 
-# --- focus (derived) from Action Units ---------------------------------
-# Heuristic score — not a validated py-feat emotion. Tune weights after reviewing
-# real footage; each weight controls that AU's contribution to the 0–5 intensity.
 FOCUS_AU_WEIGHTS = {
     "AU04": 0.45,  # brow lowerer
     "AU07": 0.35,  # lid tightener
@@ -38,7 +35,6 @@ AU_CODE_PATTERN = re.compile(r"^AU\d{2}$")
 FOCUS_INTENSITY_SCALE = 5.0
 FOCUS_TRACKED_AUS = tuple(FOCUS_AU_WEIGHTS.keys())
 
-# py-feat column names → app labels
 PYFEAT_EMOTION_MAP = {
     "Anger": "angry",
     "Disgust": "disgust",
@@ -49,21 +45,17 @@ PYFEAT_EMOTION_MAP = {
     "Neutral": "neutral",
 }
 
-# Head pose / gaze thresholds (radians) for "looking away" → distracted.
 HEAD_YAW_THRESHOLD = 0.45
 HEAD_PITCH_THRESHOLD = 0.40
 GAZE_YAW_THRESHOLD = 0.50
 GAZE_PITCH_THRESHOLD = 0.50
 
-# py-feat often over-reads subtle smiles; compress happy probabilities.
 HAPPY_DAMPEN_EXPONENT = 1.5
 HAPPY_DAMPEN_SCALE = 0.85
 HAPPY_DISPLAY_CAP = 0.85
 
-
 _detector_lock = threading.RLock()
 _detect_lock = threading.Lock()
-
 
 def _pick_device() -> str:
     try:
@@ -77,17 +69,14 @@ def _pick_device() -> str:
         pass
     return "cpu"
 
-
 def _get_detector():
     global _detector
     with _detector_lock:
         if _detector is None:
             from feat import Detectorv2
 
-            # Skip identity embeddings — faster load, one less non-commercial branch.
             _detector = Detectorv2(device=_pick_device(), identity_model=None)
     return _detector
-
 
 def discover_au_schema(columns) -> dict:
     """
@@ -126,20 +115,17 @@ def discover_au_schema(columns) -> dict:
         ),
     }
 
-
 def _get_au_schema(columns):
     global _au_schema_cache
     if _au_schema_cache is None:
         _au_schema_cache = discover_au_schema(columns)
     return _au_schema_cache
 
-
 def _adjust_probs(probs: dict) -> dict:
     adjusted = dict(probs)
     happy = adjusted["happy"]
     adjusted["happy"] = min(happy ** HAPPY_DAMPEN_EXPONENT * HAPPY_DAMPEN_SCALE, HAPPY_DISPLAY_CAP)
     return adjusted
-
 
 def _resolve_dominant_emotion(probs: dict) -> str:
     dominant = max(FER_EMOTIONS, key=lambda e: probs[e])
@@ -161,7 +147,6 @@ def _resolve_dominant_emotion(probs: dict) -> str:
 
     return dominant
 
-
 def safe_float(value, default=0.0) -> float:
     try:
         if value is None or (isinstance(value, float) and math.isnan(value)):
@@ -169,7 +154,6 @@ def safe_float(value, default=0.0) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
-
 
 def _is_looking_away(row) -> bool:
     yaw = abs(safe_float(row.get("Yaw")))
@@ -184,7 +168,6 @@ def _is_looking_away(row) -> bool:
 
     return False
 
-
 def _pick_largest_face_index(fex) -> int:
     if len(fex) == 1:
         return 0
@@ -193,13 +176,11 @@ def _pick_largest_face_index(fex) -> int:
     )
     return int(np.argmax(areas))
 
-
 def _row_has(row, column: str) -> bool:
     try:
         return column in row.index
     except AttributeError:
         return column in row
-
 
 def _read_au_intensity(row, au_code: str, schema: dict) -> float:
     """
@@ -223,7 +204,6 @@ def _read_au_intensity(row, au_code: str, schema: dict) -> float:
         )
     return 0.0
 
-
 def _au_frame_from_row(row, schema: dict) -> dict:
     """Per-frame AU intensities (0–5) and optional presence (_c) flags."""
     intensities = {}
@@ -234,7 +214,6 @@ def _au_frame_from_row(row, schema: dict) -> dict:
         if _row_has(row, p_col):
             presence[au] = safe_float(row.get(p_col))
     return {"intensities": intensities, "presence": presence}
-
 
 def compute_focus_intensity_from_intensities(intensities: dict) -> float:
     """Weighted AU04/AU07/AU14 combination on the 0–5 scale."""
@@ -247,7 +226,6 @@ def compute_focus_intensity_from_intensities(intensities: dict) -> float:
     )
     return min(FOCUS_INTENSITY_SCALE, max(0.0, weighted / total_weight))
 
-
 def _compute_focus_intensity(row, schema: dict = None) -> float:
     if schema is None:
         frame = _au_frame_from_row(row, discover_au_schema(row.index))
@@ -255,14 +233,12 @@ def _compute_focus_intensity(row, schema: dict = None) -> float:
         frame = _au_frame_from_row(row, schema)
     return compute_focus_intensity_from_intensities(frame["intensities"])
 
-
 def _action_units_from_frame(frame: dict) -> dict:
     """Legacy flat dict: AU codes plus AU##_c keys for backwards compatibility."""
     flat = dict(frame.get("intensities") or {})
     for au, flag in (frame.get("presence") or {}).items():
         flat[f"{au}{AU_PRESENCE_SUFFIX}"] = flag
     return flat
-
 
 def _probs_from_row(row, schema: dict) -> dict:
     probs = _empty_probs()
@@ -272,7 +248,6 @@ def _probs_from_row(row, schema: dict) -> dict:
     focus_intensity = _compute_focus_intensity(row, schema)
     probs["focus"] = focus_intensity / FOCUS_INTENSITY_SCALE
     return probs
-
 
 def decode_base64_image(image_base64: str) -> np.ndarray:
     """Accepts a data URL or raw base64 string, returns an RGB numpy array."""
@@ -285,10 +260,8 @@ def decode_base64_image(image_base64: str) -> np.ndarray:
         raise ValueError(f"invalid image data: {e}") from e
     return np.array(img)
 
-
 def _empty_probs():
     return {e: 0.0 for e in EMOTIONS}
-
 
 def _distracted_result():
     probs = _empty_probs()
@@ -298,7 +271,6 @@ def _distracted_result():
         "dominant_emotion": "distracted",
         "emotion_probabilities": probs,
     }
-
 
 def detect_emotion_from_array(image: np.ndarray) -> dict:
     """
@@ -359,7 +331,6 @@ def detect_emotion_from_array(image: np.ndarray) -> dict:
         "action_units": _action_units_from_frame(au_frame),
         "multiple_faces": len(fex) > 1,
     }
-
 
 def detect_emotion_from_base64(image_base64: str) -> dict:
     image = decode_base64_image(image_base64)

@@ -1,6 +1,5 @@
 import React, { forwardRef, useState } from 'react'
 
-// A player frame that takes the shape of the video it holds (vertical, square or wide).
 const VideoFrame = forwardRef(function VideoFrame({ src, title, caption, theater = false, onLoadedMetadata, children, ...videoProps }, ref) {
   const [shape, setShape] = useState('wide')
   const [ratio, setRatio] = useState(null)

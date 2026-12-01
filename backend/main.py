@@ -27,7 +27,6 @@ async def lifespan(_app):
     _get_detector()  # load weights now so the first webcam frames don't stall
     yield
 
-
 app = FastAPI(title="Emotion Film Tester API", lifespan=lifespan)
 
 app.add_middleware(
@@ -41,7 +40,6 @@ database.init_db()
 
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
-
 def _check_detector_dependencies():
     """Fail fast with a clear message if py-feat is missing from this Python."""
     try:
@@ -54,7 +52,6 @@ def _check_detector_dependencies():
             "`python -m uvicorn main:app --reload --port 8000` (or `./run.sh`)."
         ) from e
 
-
 def get_video_duration(path: Path) -> Optional[float]:
     try:
         from moviepy.editor import VideoFileClip
@@ -64,13 +61,10 @@ def get_video_duration(path: Path) -> Optional[float]:
     except Exception:
         return None
 
-
-# Request response models
 class SceneCreate(BaseModel):
     title: str
     video_url: str
     duration: float
-
 
 class ControlTag(BaseModel):
     start_time: float
@@ -78,11 +72,9 @@ class ControlTag(BaseModel):
     emotion: str
     intensity: int = 3
 
-
 class ControlSessionCreate(BaseModel):
     tags: List[ControlTag]
     created_by: Optional[str] = None
-
 
 class EmotionSample(BaseModel):
     timestamp: float
@@ -96,7 +88,6 @@ class EmotionSample(BaseModel):
     au_schema: Optional[dict] = None
     error: bool = False  # detection request failed; excluded from scoring
 
-
 class AuScoringConfig(BaseModel):
     enabled: bool = True
     signal_mode: str = "emotion"  # emotion | au | combined
@@ -106,11 +97,9 @@ class AuScoringConfig(BaseModel):
     gate_by_presence: bool = False
     include_focus_in_au_vector: bool = True
 
-
 class PauseEvent(BaseModel):
     timestamp: float
     action: str
-
 
 class CalibrationResult(BaseModel):
     emotion: str
@@ -123,30 +112,23 @@ class CalibrationResult(BaseModel):
     peaks: Optional[dict] = None
     intensities: Optional[dict] = None
 
-
 class TestSessionCreate(BaseModel):
     samples: List[EmotionSample]
     pause_events: Optional[List[PauseEvent]] = []
     viewer_label: Optional[str] = None
     calibration: Optional[CalibrationResult] = None
 
-
 class DetectRequest(BaseModel):
     image_base64: str
-
 
 class CalibrationSessionCreate(BaseModel):
     viewer_label: str
     calibration: CalibrationResult
 
-
 class ScoreRequest(BaseModel):
     test_session_id: int
     control_session_id: int
     au_config: Optional[AuScoringConfig] = None
-
-
-# scenes
 
 @app.post("/scenes/upload")
 async def upload_scene_video(file: UploadFile = File(...)):
@@ -182,7 +164,6 @@ async def upload_scene_video(file: UploadFile = File(...)):
         "filename": file.filename,
     }
 
-
 @app.delete("/scenes/{scene_id}")
 def delete_scene(scene_id: int):
     scene = database.get_scene(scene_id)
@@ -194,24 +175,20 @@ def delete_scene(scene_id: int):
         (MEDIA_DIR / Path(video_url).name).unlink(missing_ok=True)
     return {"deleted": scene_id}
 
-
 @app.delete("/test-sessions/{session_id}")
 def delete_test_session(session_id: int):
     if not database.delete_test_session(session_id):
         raise HTTPException(404, "Test session not found")
     return {"deleted": session_id}
 
-
 @app.post("/scenes")
 def create_scene(scene: SceneCreate):
     scene_id = database.create_scene(scene.title, scene.video_url, scene.duration)
     return database.get_scene(scene_id)
 
-
 @app.get("/scenes")
 def list_scenes():
     return database.list_scenes()
-
 
 @app.get("/scenes/{scene_id}")
 def get_scene(scene_id: int):
@@ -219,9 +196,6 @@ def get_scene(scene_id: int):
     if not scene:
         raise HTTPException(404, "Scene not found")
     return scene
-
-
-# control sessions
 
 @app.post("/scenes/{scene_id}/control-sessions")
 def create_control_session(scene_id: int, body: ControlSessionCreate):
@@ -231,11 +205,9 @@ def create_control_session(scene_id: int, body: ControlSessionCreate):
     session_id = database.create_control_session(scene_id, tags, body.created_by)
     return database.get_control_session(session_id)
 
-
 @app.get("/scenes/{scene_id}/control-sessions")
 def list_control_sessions(scene_id: int):
     return database.list_control_sessions(scene_id)
-
 
 @app.get("/control-sessions/{session_id}")
 def get_control_session(session_id: int):
@@ -243,9 +215,6 @@ def get_control_session(session_id: int):
     if not session:
         raise HTTPException(404, "Control session not found")
     return session
-
-
-#calibration sessions
 
 @app.post("/scenes/{scene_id}/calibration-sessions")
 def create_calibration_session(scene_id: int, body: CalibrationSessionCreate):
@@ -255,11 +224,9 @@ def create_calibration_session(scene_id: int, body: CalibrationSessionCreate):
     session_id = database.create_calibration_session(scene_id, body.viewer_label, calibration)
     return database.get_calibration_session(session_id)
 
-
 @app.get("/scenes/{scene_id}/calibration-sessions")
 def list_calibration_sessions(scene_id: int):
     return database.list_calibration_sessions(scene_id)
-
 
 @app.get("/calibration-sessions/{session_id}")
 def get_calibration_session(session_id: int):
@@ -267,9 +234,6 @@ def get_calibration_session(session_id: int):
     if not session:
         raise HTTPException(404, "Calibration session not found")
     return session
-
-
-# test sessions
 
 @app.post("/scenes/{scene_id}/test-sessions")
 def create_test_session(scene_id: int, body: TestSessionCreate):
@@ -283,11 +247,9 @@ def create_test_session(scene_id: int, body: TestSessionCreate):
     )
     return database.get_test_session(session_id)
 
-
 @app.get("/scenes/{scene_id}/test-sessions")
 def list_test_sessions(scene_id: int):
     return database.list_test_sessions(scene_id)
-
 
 @app.get("/test-sessions/{session_id}")
 def get_test_session(session_id: int):
@@ -295,9 +257,6 @@ def get_test_session(session_id: int):
     if not session:
         raise HTTPException(404, "Test session not found")
     return session
-
-
-# live emotion detection
 
 @app.post("/detect-emotion")
 def detect_emotion(body: DetectRequest):
@@ -307,9 +266,6 @@ def detect_emotion(body: DetectRequest):
         raise HTTPException(400, f"Could not process frame: {e}") from e
     except Exception as e:
         raise HTTPException(500, f"Emotion detection failed: {e}") from e
-
-
-# scoring
 
 @app.post("/score")
 def score(body: ScoreRequest):
@@ -335,7 +291,6 @@ def score(body: ScoreRequest):
     result["id"] = result_id
     result["scene"] = scene
     return result
-
 
 @app.get("/")
 def health():

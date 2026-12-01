@@ -25,10 +25,6 @@ function loadYouTubeApi() {
   return youtubeApiPromise
 }
 
-/**
- * Embeds a YouTube video and reports play / pause / end via callbacks.
- * Emotion sampling stays on the webcam — YouTube is display-only.
- */
 export default function YouTubePlayer({ videoId, onPlay, onPause, onEnded, onReady }) {
   const reactId = useId().replace(/:/g, '')
   const containerId = `yt-player-${reactId}`

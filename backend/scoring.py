@@ -25,8 +25,6 @@ STEP = 0.5  # seconds; resampling resolution for curve comparison
 MAX_HOLD_SECONDS = 3.0  # how long the last sample may stand in for missing data
 SAMPLE_INTERVAL = 0.5  # seconds between webcam reads while recording (frontend SAMPLE_INTERVAL_MS)
 SEEK_EXCLUDE_SECONDS = 1.5  # samples right after a seek reflect the jump, not the scene
-# Probability a viewer with a blank face typically gets for "neutral"; the
-# do-nothing viewer used as the zero point of the DTW accuracy score.
 BASELINE_NEUTRAL_PROB = 0.8
 MIN_BASELINE_DISTANCE = 0.25  # keeps the score stable for near-neutral control tracks
 
@@ -40,10 +38,8 @@ DEFAULT_AU_CONFIG = {
     "include_focus_in_au_vector": True,
 }
 
-
 def _empty_vector():
     return {e: 0.0 for e in EMOTIONS}
-
 
 def _label_to_vector(label: str, intensity: float = 1.0) -> dict:
     v = _empty_vector()
@@ -51,14 +47,11 @@ def _label_to_vector(label: str, intensity: float = 1.0) -> dict:
         v[label] = intensity / 5.0  # intensity is 1-5, normalize to 0-1
     return v
 
-
 def _vector_distance(a: dict, b: dict) -> float:
     return math.sqrt(sum((a[e] - b.get(e, 0.0)) ** 2 for e in EMOTIONS))
 
-
 def _dict_distance(a: dict, b: dict, keys: list) -> float:
     return math.sqrt(sum((a.get(k, 0.0) - b.get(k, 0.0)) ** 2 for k in keys))
-
 
 def _calibrated_prob(prob: float, emotion: str, calibration: dict = None) -> float:
     if calibration is None:
@@ -71,17 +64,14 @@ def _calibrated_prob(prob: float, emotion: str, calibration: dict = None) -> flo
         return min(1.0, prob / max(float(peak), 0.05))
     return prob
 
-
 def _prob_to_intensity(prob: float) -> float:
     return min(5.0, max(0.0, prob * 5.0))
-
 
 def _emotion_prob(sample: dict, emotion: str) -> float:
     if emotion == "focus" and sample.get("focus_intensity") is not None:
         return min(1.0, float(sample["focus_intensity"]) / 5.0)
     probs = sample.get("emotion_probabilities") or {}
     return float(probs.get(emotion, 0.0))
-
 
 def _sample_intensity_for_emotion(sample: dict, emotion: str, calibration: dict = None):
     if emotion == "distracted":
@@ -93,13 +83,11 @@ def _sample_intensity_for_emotion(sample: dict, emotion: str, calibration: dict 
     scaled = _calibrated_prob(prob, emotion, calibration)
     return round(_prob_to_intensity(scaled), 1)
 
-
 def _dominant_intensity(vec: dict) -> float:
     if not vec:
         return 0.0
     dominant = max(vec, key=vec.get)
     return round(_prob_to_intensity(vec[dominant]), 1)
-
 
 def _mean_observed_intensity(samples: list, emotion: str, start: float, end: float, calibration: dict = None):
     window = [s for s in samples if start <= s["timestamp"] <= end]
@@ -111,7 +99,6 @@ def _mean_observed_intensity(samples: list, emotion: str, start: float, end: flo
         return None
     return round(sum(values) / len(values), 1)
 
-
 def filter_samples(samples: list, pause_events: list = None) -> list:
     """Drops failed-request samples and those taken just after a seek."""
     seeks = [e["timestamp"] for e in (pause_events or []) if e.get("action") == "seek"]
@@ -120,7 +107,6 @@ def filter_samples(samples: list, pause_events: list = None) -> list:
         if not s.get("error")
         and not any(t <= s["timestamp"] < t + SEEK_EXCLUDE_SECONDS for t in seeks)
     ]
-
 
 def sample_coverage(raw_samples: list, usable_samples: list, duration: float) -> dict:
     """
@@ -137,7 +123,6 @@ def sample_coverage(raw_samples: list, usable_samples: list, duration: float) ->
         "face_share": round(faces / len(usable_samples), 2) if usable_samples else 0.0,
     }
 
-
 def build_control_curve(tags: list, duration: float) -> list:
     """
     tags: [{start_time, end_time, emotion, intensity}]
@@ -153,7 +138,6 @@ def build_control_curve(tags: list, duration: float) -> list:
         if not active:
             curve.append(_label_to_vector("neutral", intensity=2))
             continue
-        # If multiple tags overlap, blend them.
         blended = _empty_vector()
         for tag in active:
             v = _label_to_vector(tag["emotion"], tag.get("intensity", 3))
@@ -161,7 +145,6 @@ def build_control_curve(tags: list, duration: float) -> list:
                 blended[e] += v[e] / len(active)
         curve.append(blended)
     return curve
-
 
 def build_control_au_curve(
     tags: list,
@@ -198,7 +181,6 @@ def build_control_au_curve(
         vec["focus"] = au_timeseries.apply_norm(row["focus_raw"], focus_stats)
         curve.append(vec)
     return curve
-
 
 def build_observed_curve(samples: list, duration: float, calibration: dict = None) -> list:
     """
@@ -247,17 +229,13 @@ def build_observed_curve(samples: list, duration: float, calibration: dict = Non
                 elif peak is not None:
                     last_vec = {e: min(1.0, v / peak) for e, v in last_vec.items()}
             elif not s.get("face_detected") or s.get("dominant_emotion") == "distracted":
-                # No face in frame (looking away / off-screen) counts as distracted.
                 last_vec = _label_to_vector("distracted", intensity=4)
             idx += 1
-        # Long gaps (paused, dropped frames) carry no information; don't let a
-        # stale reaction stand in for them.
         if last_ts is not None and t - last_ts > MAX_HOLD_SECONDS:
             last_vec = default_vec
             last_ts = None
         curve.append(dict(last_vec))
     return curve
-
 
 def _merge_feature_vectors(emotion_vec: dict, au_vec: dict, emotion_keys: list, au_keys: list) -> dict:
     merged = {}
@@ -266,7 +244,6 @@ def _merge_feature_vectors(emotion_vec: dict, au_vec: dict, emotion_keys: list, 
     for k in au_keys:
         merged[f"au:{k}"] = au_vec.get(k, 0.0)
     return merged
-
 
 def dtw_align(seq_a: list, seq_b: list, max_warp_seconds: float = 3.0, keys: list = None, distance_fn=None):
     """
@@ -298,19 +275,15 @@ def dtw_align(seq_a: list, seq_b: list, max_warp_seconds: float = 3.0, keys: lis
 
     total = cost[n][m]
     if math.isinf(total):
-        # Band too tight for sequence length mismatch -- fall back to
-        # unrestricted DTW (rare, only happens with very short/odd inputs).
         return dtw_align(seq_a, seq_b, max_warp_seconds=10 ** 6, keys=keys, distance_fn=distance_fn)
 
     normalized = total / max(n, m, 1)
     return total, normalized, cost
 
-
 def dtw_accuracy(normalized_dist: float, baseline_dist: float = None) -> float:
     """Maps a normalized DTW distance to 0-100, relative to a do-nothing baseline."""
     scale = baseline_dist if baseline_dist else 1.2  # legacy: distances rarely exceed ~1.2
     return max(0.0, 100.0 * (1 - min(normalized_dist / scale, 1.0)))
-
 
 def _dominant_label(label_counts: dict, window_samples: list):
     """Most frequent label; ties go to the higher mean probability, then EMOTIONS order."""
@@ -323,7 +296,6 @@ def _dominant_label(label_counts: dict, window_samples: list):
         return (label_counts[e], mean_prob, -order)
 
     return max(label_counts, key=rank)
-
 
 def windowed_segment_scores(tags: list, samples: list, lag_tolerance: float = 2.0, calibration: dict = None) -> list:
     """
@@ -346,7 +318,6 @@ def windowed_segment_scores(tags: list, samples: list, lag_tolerance: float = 2.
             if s.get("face_detected") and s.get("dominant_emotion"):
                 e = s["dominant_emotion"]
             else:
-                # Looking away / no face → distracted
                 e = "distracted"
             observed_counts[e] = observed_counts.get(e, 0) + 1
 
@@ -383,13 +354,11 @@ def windowed_segment_scores(tags: list, samples: list, lag_tolerance: float = 2.
         })
     return results
 
-
 def _resolve_au_config(au_config: dict = None) -> dict:
     cfg = dict(DEFAULT_AU_CONFIG)
     if au_config:
         cfg.update(au_config)
     return cfg
-
 
 def compute_score(
     tags: list,
@@ -465,9 +434,6 @@ def compute_score(
         total_dist, normalized_dist, _ = dtw_align(control_curve, observed_curve)
         dtw_label = "emotion"
 
-    # 0-100 "accuracy": 100 = identical to the intended curve, 0 = no better
-    # than a viewer who shows nothing at all. Only the emotion signal has a
-    # defined do-nothing baseline; AU/combined signals keep the legacy scale.
     baseline_dist = None
     if dtw_label == "emotion":
         baseline_curve = [
@@ -537,7 +503,6 @@ def compute_score(
             out["au_control_curve"] = [
                 {"time": i * STEP, **vec} for i, vec in enumerate(au_control_curve)
             ]
-        # Focus-only DTW (derived AU04/AU07/AU14) for control tags marked 'focus'.
         if au_observed_curve and au_control_curve:
             focus_total, focus_norm, _ = dtw_align(
                 au_control_curve,

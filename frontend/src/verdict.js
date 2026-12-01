@@ -30,17 +30,12 @@ function adviceForMiss(segment) {
   }
 }
 
-// Biggest misses first: stronger intended feelings matter more, then earlier ones.
 function rankMisses(segments) {
   return segments
     .filter((s) => !s.match)
     .sort((a, b) => (b.intended_intensity ?? 0) - (a.intended_intensity ?? 0) || a.start_time - b.start_time)
 }
 
-/**
- * Plain-language reading of a score result.
- * Returns { headline, notes[] } or null when there is nothing to say.
- */
 export function verdictFor(result) {
   const segments = result?.segment_scores
   if (!segments || segments.length === 0) return null
