@@ -59,7 +59,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <h1>Reel<span>Reaction</span></h1>
+        <h1>Em<span>path</span></h1>
         <nav className="nav-tabs" aria-label="Steps">
           {TABS.map((tab, i) => {
             const locked = tab !== 'Scenes' && tab !== 'Live' && !selectedScene

@@ -1,4 +1,4 @@
-# ReelReaction — Emotion Testing for Film Scenes
+# Empath — Emotion Testing for Film Scenes
 
 A working v1 of the tool from the spec: a "control" person tags the emotions
 a scene is meant to evoke, a "test" viewer's actual facial reaction is

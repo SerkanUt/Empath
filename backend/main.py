@@ -27,7 +27,7 @@ async def lifespan(_app):
     _get_detector()  # load weights now so the first webcam frames don't stall
     yield
 
-app = FastAPI(title="Emotion Film Tester API", lifespan=lifespan)
+app = FastAPI(title="Empath API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
